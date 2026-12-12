@@ -1,27 +1,45 @@
-# Equity Volatility Analytics
 
-Application Streamlit d'analyse du risque réalisé pour les actions européennes Siemens Energy (`ENR.DE`) et SMA Solar Technology (`S92.DE`). Elle charge des cours ajustés, contrôle leur qualité, calcule des indicateurs de volatilité et de drawdown, puis les compare à une référence historique afin d'identifier le régime de risque.
+## 1. Objet du travail
 
-> Les données Yahoo Finance sont fournies via un flux non officiel. La simulation est déterministe et doit uniquement servir à démontrer ou tester l'application. Les résultats ne constituent ni une prévision ni un conseil d'investissement.
+Ce projet répond au besoin d'une équipe de gestion actions souhaitant comprendre rapidement :
 
-## Fonctionnalités
+- l'évolution du niveau de volatilité d'un titre ;
+- le caractère inhabituel ou habituel de sa volatilité actuelle ;
+- les risques liés à sa trajectoire de prix ;
+- la qualité des données utilisées.
 
-- Chargement depuis Yahoo Finance, depuis un fichier CSV autorisé ou en mode Simulation.
-- Contrôle des séances Xetra, des doublons, des cours invalides et des données manquantes.
-- Calcul des rendements logarithmiques, de la volatilité annualisée et du drawdown.
-- Comparaison avec trois fenêtres historiques : 20, 60 et 90 séances.
-- Synthèse du régime de risque, percentile, médiane, moyenne, quantiles et z-score.
-- Visualisations Plotly interactives avec périodes, repères historiques et export des indicateurs.
+Le dashboard a été développé pour deux actions européennes :
 
-## Sources de données
+- Siemens Energy : `ENR.DE`
+- SMA Solar Technology : `S92.DE`
 
-### Yahoo Finance
+L'application permet de comparer plusieurs horizons, plusieurs fenêtres de volatilité et différentes périodes historiques.
 
-La source récupère le cours `Adj Close` via `yfinance`. Elle est utile pour l'exploration, mais Yahoo Finance est une source non officielle et peut réviser ou interrompre la disponibilité des données. Pour une utilisation professionnelle, utiliser un flux de données autorisé.
+## 2. Technologie retenue
 
-### CSV autorisé
+Le choix de Streamlit permet de livrer rapidement une application web interactive sans imposer une séparation front-end/back-end complexe.
 
-Importer un CSV contenant exactement les champs nécessaires :
+| Composant | Technologie | Rôle |
+|---|---|---|
+| Interface | Streamlit | Paramètres, onglets, cartes, tableaux et graphiques |
+| Données | yfinance | Récupération des cours Yahoo Finance |
+| Traitement | pandas, NumPy | Séries temporelles, rendements et statistiques |
+| Calendrier | exchange-calendars | Séances Xetra sans week-ends ni jours fériés |
+| Visualisation | Plotly | Graphiques interactifs |
+| Tests | pytest | Contrôles unitaires de la chaîne analytique |
+| Export | pandas | Téléchargement des indicateurs au format CSV |
+
+## 3. Sources de données
+
+Trois modes sont proposés :
+
+1. **Yahoo Finance** : récupération du cours ajusté `Adj Close`.
+2. **CSV autorisé** : import d'un fichier contenant `date` et `adjusted_close`.
+3. **Simulation** : génération déterministe de cours pour démontrer l'application sans utiliser de cotation réelle.
+
+La source Yahoo Finance est pratique pour un prototype, mais elle est décrite dans l'application comme une source non officielle. Elle ne garantit ni la continuité du service ni une validation professionnelle des données. En production, il faudrait remplacer cette source par un fournisseur autorisé.
+
+Le fichier CSV doit être au format suivant :
 
 ```csv
 date,adjusted_close
@@ -29,100 +47,196 @@ date,adjusted_close
 2026-11-03,101.10
 ```
 
-- `date` : date ISO au format `YYYY-MM-DD`, sans fuseau horaire.
-- `adjusted_close` : cours ajusté en EUR, strictement positif.
-- Les données doivent concerner le titre sélectionné.
-- Un fichier d'exemple est disponible dans `data/siemens_energy_clean.csv`.
+Les dates doivent être sans fuseau horaire et respecter le format `YYYY-MM-DD`.
 
-### Simulation
+## 4. Architecture du projet
 
-Le mode Simulation génère une série déterministe sur le calendrier Xetra. Il permet de tester toute la chaîne analytique sans représenter une cotation réelle.
+La logique est séparée en modules afin de rendre le code lisible, testable et maintenable.
 
-## Métriques de qualité
+```text
+app.py                 Interface Streamlit et orchestration
+walkthrough.py         Démonstration hors interface
+src/data_loader.py     Sources Yahoo, CSV et simulation
+src/data_quality.py    Validation des données et calendrier Xetra
+src/indicators.py      Rendements, volatilité et drawdown
+src/risk_analysis.py   Percentile, statistiques et régimes
+src/visualization.py   Graphiques Plotly
+tests/test_core.py     Tests unitaires
+data/                  Fichiers de données disponibles
+```
 
-Le chargement aligne les données sur les séances attendues du calendrier Xetra. Le rapport de qualité contient :
+Cette organisation sépare :
 
-| Indicateur | Signification |
-|---|---|
-| Séances attendues | Nombre de séances Xetra dans la période |
-| Séances manquantes | Séances attendues sans cours valide |
-| Lignes invalides | Dates illisibles, cours non numériques, cours nuls ou négatifs |
-| Doublons identiques | Occurrences répétées d'une même date |
-| Lignes hors période ou calendrier | Lignes situées hors période ou sur un jour non ouvré Xetra |
-| Dernier cours valide | Dernière séance réellement disponible |
+- la récupération des données ;
+- leur validation ;
+- le calcul des indicateurs ;
+- l'analyse statistique ;
+- la présentation graphique.
 
-Les cours manquants restent des valeurs `NaN`. Aucun `forward-fill` n'est appliqué : un trou invalide le rendement voisin ainsi que les fenêtres mobiles qui en dépendent.
+## 5. Préparation et qualité des données
 
-## Indicateurs calculés
+Les cours sont alignés sur les séances attendues du calendrier Xetra. Les contrôles permettent d'identifier :
 
-### Rendement logarithmique
+- les séances attendues ;
+- les séances manquantes ;
+- les lignes invalides ;
+- les doublons ;
+- les lignes hors période ou hors calendrier ;
+- la date du dernier cours disponible.
 
-Pour deux cours successifs validés :
+Le système vérifie notamment :
+
+- la présence des colonnes `date` et `adjusted_close` ;
+- la lisibilité des dates ;
+- le caractère numérique des cours ;
+- la positivité des cours ;
+- l'existence de cours contradictoires sur une même date ;
+- l'historique exploitable minimal.
+
+Les séances absentes ne sont pas reconstruites artificiellement. Elles restent à `NaN`, ce qui évite un faux historique créé par un `forward-fill`. Cette absence invalide les rendements voisins et les fenêtres de volatilité qui utilisent ces rendements.
+
+## 6. Indicateurs calculés
+
+### 6.1 Rendement logarithmique
+
+Le rendement quotidien est calculé entre deux cours successifs :
 
 ```text
 r(t) = ln(P(t) / P(t-1))
 ```
 
-### Volatilité réalisée
+Les rendements logarithmiques permettent de travailler avec des variations multiplicatives et sont utilisés comme base des indicateurs de volatilité.
 
-La volatilité annualisée utilise l'écart-type échantillonnal sur 20, 60 ou 90 séances :
+### 6.2 Volatilité réalisée
+
+Trois fenêtres sont disponibles : 20, 60 et 90 séances. La volatilité est calculée avec l'écart-type échantillonnal puis annualisée selon une convention de 252 séances :
 
 ```text
 sigma(t,w) = sqrt(252) * sqrt(somme(r(i) - moyenne(r))² / (w - 1))
 ```
 
-- La convention annuelle est de 252 séances de négociation.
-- Une fenêtre n'est calculée que si les `w` rendements sont tous disponibles.
-- Les fenêtres chevauchantes sont dépendantes : les résultats ne constituent pas un test statistique indépendant.
+La fenêtre n'est affichée que lorsqu'elle contient suffisamment de rendements valides. Cette approche transforme une dispersion historique de rendements en indicateur annuel comparable dans le temps.
 
-### Drawdown
+### 6.3 Drawdown
 
-Le drawdown mesure la baisse depuis le plus haut observé depuis le début de l'historique chargé :
+Le drawdown mesure la baisse du cours depuis son maximum observé depuis le début de l'historique chargé :
 
 ```text
 Drawdown(t) = P(t) / max(P(1) à P(t)) - 1
 ```
 
-## Analyse de risque
+Cet indicateur complète la volatilité en montrant l'ampleur des pertes temporaires. Il ne prédit pas la durée future d'une baisse.
 
-La synthèse compare la volatilité du jour d'arrêt à un historique antérieur au même jour.
+## 7. Positionnement historique
 
-- L'observation actuelle est exclue de la distribution de référence.
-- Au moins 60 observations historiques valides sont requises.
-- Le percentile est calculé empiriquement avec gestion des ex aequo.
-- La médiane, la moyenne, P25, P75 et P90 sont affichées.
-- Le z-score mesure l'écart de la volatilité actuelle par rapport à la moyenne historique.
+Pour répondre à la question « la situation actuelle est-elle particulière ? », la volatilité du jour d'arrêt est comparée à une distribution historique.
 
-Classification descriptive :
+La référence est construite à partir des observations antérieures au jour d'arrêt :
+
+- historique de référence configurable : 1, 3 ou 5 ans ;
+- observation actuelle exclue de la référence ;
+- minimum de 60 observations valides ;
+- traitement des ex aequo dans le percentile ;
+- comparaison indépendante des périodes affichées à l'écran.
+
+Le percentile empirique est calculé ainsi :
+
+```text
+percentile = 100 *
+  (nombre de valeurs strictement inférieures + 0.5 * nombre d'ex aequo)
+  / nombre total de valeurs
+```
+
+Les indicateurs suivants sont affichés :
+
+- volatilité actuelle ;
+- médiane historique ;
+- moyenne historique ;
+- quartiles P25 et P75 ;
+- P90 ;
+- percentile empirique ;
+- z-score ;
+- régime descriptif.
+
+Les régimes sont fixes et choisis pour faciliter la lecture :
 
 | Percentile | Régime |
-|---|---:|
-| `< 25` | Faible |
-| `[25, 75[` | Habituel |
-| `[75, 90[` | Élevé |
-| `>= 90` | Très élevé |
+|---|---|
+| inférieur à 25 | Faible |
+| de 25 à moins de 75 | Habituel |
+| de 75 à moins de 90 | Élevé |
+| supérieur ou égal à 90 | Très élevé |
 
-Ces seuils sont descriptifs et fixes. Ils ne sont ni des seuils réglementaires ni des recommandations de trading.
+Ces seuils sont des conventions descriptives. Ils ne constituent ni une classification réglementaire ni une recommandation d'achat ou de vente.
 
-## Visualisations
+## 8. Visualisations
 
-L'application contient trois onglets :
+L'interface est organisée en trois onglets.
 
-- **Synthèse** : quatre indicateurs principaux, courbes de volatilité, cours ajustés et repères Médiane/P90.
-- **Analyse détaillée** : comparaison des fenêtres 20/60/90, histogramme historique, statistiques P25/P75/P90, z-score, drawdown et aperçu des 20 dernières lignes.
-- **Qualité et méthode** : contrôles de qualité, formules, conventions méthodologiques et limites des données.
+### Synthèse
 
-Les graphiques sont interactifs Plotly : survol, zoom, déplacement et choix des séries depuis la légende.
+- quatre cartes : volatilité actuelle, médiane historique, rang percentile et régime ;
+- courbe de volatilité avec repères Médiane et P90 ;
+- cours ajusté sur la période affichée ;
+- lecture métier concise.
 
-## Utilisation de l'application Streamlit
+### Analyse détaillée
 
-### 1. Prérequis
+- comparaison des volatilités à 20, 60 et 90 séances ;
+- histogramme de la distribution historique ;
+- moyenne, P25, P75, P90 et z-score ;
+- courbe de drawdown ;
+- aperçu des 20 dernières observations ;
+- export CSV des indicateurs pour les sources autres que Yahoo Finance.
 
-- Python 3.10 ou plus récent.
-- Windows PowerShell ou terminal compatible.
-- Les dépendances listées dans `requirements.txt`.
+### Qualité et méthode
 
-### 2. Installation
+- rapport des anomalies détectées ;
+- formule des rendements ;
+- formule de la volatilité ;
+- conventions méthodologiques ;
+- avertissements sur les données et les limites.
+
+Les graphiques Plotly sont interactifs : survol, zoom, déplacement et sélection des séries depuis la légende.
+
+## 9. Limites méthodologiques
+
+Plusieurs limites doivent être connues par l'utilisateur :
+
+- Les fenêtres sont chevauchantes et les observations ne sont donc pas indépendantes.
+- Le percentile historique décrit la position passée, pas une probabilité future.
+- Une volatilité élevée indique une dispersion des rendements, mais pas leur direction.
+- Le modèle ne fournit aucune prévision.
+- L'application ne prend pas en compte les coûts de transaction, le spread ou le risque de liquidité.
+- Les cours Yahoo Finance peuvent être révisés ou indisponibles.
+- Le calendrier Xetra peut nécessiter une actualisation lors de changements exceptionnels.
+- La date d'arrêt exclut la séance du jour par prudence.
+
+## 10. Tests
+
+La suite `tests/test_core.py` vérifie les fonctions centrales :
+
+- rendements de cours constants ;
+- formule du rendement logarithmique ;
+- volatilité avec écart-type échantillonnal ;
+- rupture des rendements sur une séance manquante ;
+- gestion des doublons ;
+- détection de cours contradictoires ;
+- percentile avec ex aequo ;
+- exclusion de l'observation actuelle ;
+- gestion de la dernière volatilité indisponible ;
+- seuils des régimes ;
+- import CSV ;
+- pipeline complet en mode Simulation ;
+- présence des traces graphiques attendues.
+
+Exécution des tests :
+
+```powershell
+python -m pytest -q
+```
+
+## 11. Installation et lancement
 
 Depuis la racine du projet :
 
@@ -131,74 +245,37 @@ python -m venv .venv
 .\.venv\Scripts\Activate.ps1
 python -m pip install --upgrade pip
 pip install -r requirements.txt
-```
-
-Si l'exécution des scripts est bloquée par la politique PowerShell :
-
-```powershell
-Set-ExecutionPolicy -Scope Process -ExecutionPolicy Bypass
-```
-
-### 3. Lancement
-
-```powershell
 streamlit run app.py
 ```
 
-L'application s'ouvre généralement à l'adresse `http://localhost:8501`.
+L'application est ensuite accessible, généralement à l'adresse :
 
-### 4. Manipulation
+```text
+http://localhost:8501
+```
 
-Dans la barre latérale :
-
-1. Sélectionner `Siemens Energy` ou `SMA Solar Technology`.
-2. Choisir Yahoo Finance, CSV autorisé ou Simulation.
-3. Définir l'historique de référence : 1, 3 ou 5 ans.
-4. Définir la période affichée : 6, 12, 36 ou 60 mois.
-5. Sélectionner la fenêtre de volatilité : 20, 60 ou 90 séances.
-6. Choisir une date d'arrêt. La séance du jour est exclue par défaut.
-
-Pour utiliser un CSV, ouvrir `CSV autorisé`, sélectionner un fichier et vérifier qu'il respecte le format décrit ci-dessus.
-
-## Démonstration hors interface
-
-Le script de démonstration génère un rapport HTML à partir de données simulées :
+Pour vérifier les calculs sans interface, la démonstration peut être lancée avec :
 
 ```powershell
 python walkthrough.py
 ```
 
-Puis ouvrir `demo_volatilite.html` dans un navigateur.
+Elle génère `demo_volatilite.html`, visible dans un navigateur.
 
-## Tests
+## 12. Utilisation du dashboard
 
-Les tests couvrent notamment les rendements, la volatilité, les séances manquantes, les doublons, les cours contradictoires, le percentile, les régimes de risque, l'import CSV et les graphiques.
+1. Sélectionner le titre.
+2. Choisir la source : Yahoo Finance, CSV autorisé ou Simulation.
+3. Définir l'historique de référence : 1, 3 ou 5 ans.
+4. Définir la période affichée : 6, 12, 36 ou 60 mois.
+5. Sélectionner une fenêtre de volatilité : 20, 60 ou 90 séances.
+6. Sélectionner une date d'arrêt.
+7. Lire d'abord la synthèse, puis approfondir dans les autres onglets.
 
-Exécuter :
+Dans l'onglet **Synthèse**, le gérant peut identifier rapidement le régime de volatilité. Dans l'onglet **Analyse détaillée**, il peut comparer les horizons et consulter la distribution historique. Enfin, l'onglet **Qualité et méthode** permet d'évaluer la fiabilité des données.
 
-```powershell
-pytest -q
-```
+## 13. Conclusion
 
-Les tests peuvent également être lancés via :
+Le projet fournit un prototype simple, reproductible et lisible pour analyser la volatilité réalisée d'une action européenne. Il combine des données de marché, des contrôles de qualité, des indicateurs financiers et des visualisations interactives.
 
-```powershell
-python -m pytest -q
-```
-
-## Structure du projet
-
-```text
-app.py                 Interface Streamlit et orchestration
-walkthrough.py         Démonstration hors interface
-demo_volatilite.html   Rapport HTML généré
-requirements.txt       Dépendances Python
-tests/test_core.py     Tests de base
-data/                  Jeux de données CSV disponibles
-src/
-  data_loader.py       Sources Yahoo, CSV et simulation
-  data_quality.py      Contrôles et alignement Xetra
-  indicators.py        Rendements, volatilité et drawdown
-  risk_analysis.py     Percentile, statistiques et régimes
-  visualization.py     Graphiques Plotly
-```
+La séparation entre chargement, qualité, indicateurs, risque et visualisation facilite les tests et les évolutions. Les principales évolutions possibles seraient l'ajournement vers un fournisseur professionnel, l'ajout d'une base de données, d'une comparaison inter-titres, d'indicateurs de marché supplémentaires ou d'un backtest de la classification du risque.
