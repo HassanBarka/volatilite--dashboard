@@ -3,3 +3,4 @@ exchange-calendars>=4.10,<5
 yfinance>=0.2.65,<2
 plotly>=6.0,<7
 pytest>=8,<10
+streamlit>=1.50,<2
